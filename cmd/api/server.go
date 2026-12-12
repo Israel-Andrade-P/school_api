@@ -31,6 +31,13 @@ func main() {
 				http.Error(w, "Error parsing form", http.StatusBadRequest)
 			}
 			fmt.Println("Form:", r.Form)
+
+			response := make(map[string]interface{})
+		for k, v := range r.Form {
+				response[k] = v[0]
+			}
+
+			fmt.Println("Processed response:", response)
 		}
 
 		_, err := w.Write([]byte("Hello from teachers route"))
