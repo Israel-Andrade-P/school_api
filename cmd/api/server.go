@@ -1,12 +1,13 @@
 package main
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"strings"
+	"schoolapi/internal/api/middlewares"
 )
 
 type User struct {
@@ -26,29 +27,16 @@ func teachersHandler(w http.ResponseWriter, r *http.Request) {
 	method := r.Method
 	switch method {
 	case http.MethodGet:
-		path := r.URL.Path
-		pathVar := strings.TrimPrefix(path, "/teachers/")
-		userId := strings.TrimSuffix(pathVar, "/")
-		fmt.Println("ID:", userId)
-
 		_, err := w.Write([]byte("Hello from GET teachers route"))
 		if err != nil {
 			log.Fatalln("Error writing to response", err)
 		}
 
 	case http.MethodPost:
-		err := r.ParseForm()
+		_, err := w.Write([]byte("Hello from POST teachers route"))
 		if err != nil {
-			http.Error(w, "Error parsing form", http.StatusBadRequest)
+			log.Fatalln("Error writing to response", err)
 		}
-		fmt.Println("Form:", r.Form)
-
-		response := make(map[string]interface{})
-		for k, v := range r.Form {
-			response[k] = v[0]
-		}
-
-		fmt.Println("Processed response:", response)
 
 	case http.MethodPut:
 		_, err := w.Write([]byte("Hello from PUT teachers route"))
@@ -107,16 +95,31 @@ func execsHandler(w http.ResponseWriter, r *http.Request) {
 func main() {
 	port := ":3000"
 
-	http.HandleFunc("/", rootHandler)
+	cert := "cert.pem"
+	key := "key.pem"
 
-	http.HandleFunc("/teachers/", teachersHandler)
+	mux := http.NewServeMux()
 
-	http.HandleFunc("/students/", studentsHandler)
+	mux.HandleFunc("/", rootHandler)
 
-	http.HandleFunc("/execs/", execsHandler)
+	mux.HandleFunc("/teachers/", teachersHandler)
+
+	mux.HandleFunc("/students/", studentsHandler)
+
+	mux.HandleFunc("/execs/", execsHandler)
+
+	tlsConfig := &tls.Config {
+		MinVersion: tls.VersionTLS12,
+	}
+
+	server := &http.Server {
+		Addr: port,
+		Handler: middlewares.SecurityHeaders(mux),
+		TLSConfig: tlsConfig,
+	}
 
 	fmt.Println("Server is running on port", port)
-	err := http.ListenAndServe(port, nil)
+	err := server.ListenAndServeTLS(cert, key)
 	if err != nil {
 		log.Fatalln("Error starting server", err)
 	}
