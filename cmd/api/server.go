@@ -7,7 +7,8 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"schoolapi/internal/api/middlewares"
+
+	mw "schoolapi/internal/api/middlewares"
 )
 
 type User struct {
@@ -108,13 +109,13 @@ func main() {
 
 	mux.HandleFunc("/execs/", execsHandler)
 
-	tlsConfig := &tls.Config {
+	tlsConfig := &tls.Config{
 		MinVersion: tls.VersionTLS12,
 	}
 
-	server := &http.Server {
-		Addr: port,
-		Handler: middlewares.SecurityHeaders(mux),
+	server := &http.Server{
+		Addr:      port,
+		Handler:   mw.ResponseTime(mw.SecurityHeaders(mw.Cors(mux))),
 		TLSConfig: tlsConfig,
 	}
 
