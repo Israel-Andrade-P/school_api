@@ -162,7 +162,7 @@ func main() {
 		Whitelist:                   []string{"name", "age", "class", "sortBy", "sortOrder"},
 	}
 
-	secureMux := mw.Hpp(hppOptions)(rl.Middleware(mw.Compression(mw.ResponseTime(mw.SecurityHeaders(mw.Cors(mux))))))
+	secureMux := mw.Cors(rl.Middleware(mw.ResponseTime(mw.SecurityHeaders(mw.Compression(mw.Hpp(hppOptions)(mux))))))
 
 	server := &http.Server{
 		Addr:      port,
