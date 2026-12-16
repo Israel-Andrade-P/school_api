@@ -2,9 +2,7 @@ package main
 
 import (
 	"crypto/tls"
-	"encoding/json"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"time"
@@ -19,9 +17,31 @@ type User struct {
 }
 
 func rootHandler(w http.ResponseWriter, r *http.Request) {
-	_, err := w.Write([]byte("Hello from root route"))
-	if err != nil {
-		log.Fatalln("Error writing to response", err)
+	method := r.Method
+	switch method {
+	case http.MethodGet:
+		_, err := w.Write([]byte("Hello from GET root route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
+
+	case http.MethodPost:
+		_, err := w.Write([]byte("Hello from POST root route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
+
+	case http.MethodPut:
+		_, err := w.Write([]byte("Hello from PUT root route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
+
+	case http.MethodDelete:
+		_, err := w.Write([]byte("Hello from DELETE root route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
 	}
 }
 
@@ -52,45 +72,64 @@ func teachersHandler(w http.ResponseWriter, r *http.Request) {
 			log.Fatalln("Error writing to response", err)
 		}
 	}
-
-	_, err := w.Write([]byte("Hello from teachers route"))
-	if err != nil {
-		log.Fatalln("Error writing to response", err)
-	}
 }
 
 func studentsHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodPost {
-		body, err := io.ReadAll(r.Body)
+	method := r.Method
+	switch method {
+	case http.MethodGet:
+		_, err := w.Write([]byte("Hello from GET students route"))
 		if err != nil {
-			log.Fatalln("Error reading body", err)
+			log.Fatalln("Error writing to response", err)
 		}
 
-		defer r.Body.Close()
-
-		fmt.Println("Raw body:", string(body))
-
-		var user User
-		err = json.Unmarshal(body, &user)
+	case http.MethodPost:
+		_, err := w.Write([]byte("Hello from POST students route"))
 		if err != nil {
-			log.Fatalln("Error unmarshalling data", err)
+			log.Fatalln("Error writing to response", err)
 		}
 
-		fmt.Println("Raw body", user)
+	case http.MethodPut:
+		_, err := w.Write([]byte("Hello from PUT students route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
 
-		return
-	}
-
-	_, err := w.Write([]byte("Hello from students route"))
-	if err != nil {
-		log.Fatalln("Error writing to response", err)
+	case http.MethodDelete:
+		_, err := w.Write([]byte("Hello from DELETE students route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
 	}
 }
 
 func execsHandler(w http.ResponseWriter, r *http.Request) {
-	_, err := w.Write([]byte("Hello from execs route"))
-	if err != nil {
-		log.Fatalln("Error writing to response", err)
+	method := r.Method
+	switch method {
+	case http.MethodGet:
+		_, err := w.Write([]byte("Hello from GET execs route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
+
+	case http.MethodPost:
+		fmt.Println("Query:", r.URL.Query())
+		_, err := w.Write([]byte("Hello from POST execs route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
+
+	case http.MethodPut:
+		_, err := w.Write([]byte("Hello from PUT execs route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
+
+	case http.MethodDelete:
+		_, err := w.Write([]byte("Hello from DELETE execs route"))
+		if err != nil {
+			log.Fatalln("Error writing to response", err)
+		}
 	}
 }
 
@@ -116,9 +155,18 @@ func main() {
 
 	rl := mw.NewRateLimiter(5, time.Minute)
 
+	hppOptions := mw.HPPOptions{
+		CheckQuery:                  true,
+		CheckBody:                   true,
+		CheckBodyOnlyForContentType: "application/x-www-form-urlencoded",
+		Whitelist:                   []string{"name", "age", "class", "sortBy", "sortOrder"},
+	}
+
+	secureMux := mw.Hpp(hppOptions)(rl.Middleware(mw.Compression(mw.ResponseTime(mw.SecurityHeaders(mw.Cors(mux))))))
+
 	server := &http.Server{
 		Addr:      port,
-		Handler:   rl.Middleware(mw.Compression(mw.ResponseTime(mw.SecurityHeaders(mw.Cors(mux))))),
+		Handler:   secureMux,
 		TLSConfig: tlsConfig,
 	}
 
