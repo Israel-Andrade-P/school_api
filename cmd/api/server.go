@@ -2,18 +2,109 @@ package main
 
 import (
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
-	"time"
+	"strconv"
+	"strings"
 
 	mw "schoolapi/internal/api/middlewares"
 )
 
-type User struct {
-	Name string `json:"name"`
-	Age  string `json:"age"`
-	City string `json:"city"`
+type Teacher struct {
+	ID        int
+	FirstName string
+	LastName  string
+	Class     string
+	Subject   string
+}
+
+var (
+	teachers = make(map[int]Teacher)
+	// mutex    = &sync.Mutex{}
+	nextID = 1
+)
+
+func init() {
+	teachers[nextID] = Teacher{
+		ID:        nextID,
+		FirstName: "Stan",
+		LastName:  "Gray",
+		Class:     "9A",
+		Subject:   "Math",
+	}
+
+	nextID++
+
+	teachers[nextID] = Teacher{
+		ID:        nextID,
+		FirstName: "Karol",
+		LastName:  "Monroe",
+		Class:     "7B",
+		Subject:   "History",
+	}
+
+	nextID++
+
+	teachers[nextID] = Teacher{
+		ID:        nextID,
+		FirstName: "Stan",
+		LastName:  "Monroe",
+		Class:     "5D",
+		Subject:   "Grammar",
+	}
+}
+
+func getTeachersHandler(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/teachers/")
+	idStr := strings.TrimSuffix(path, "/")
+
+	if idStr == "" {
+		firstName := r.URL.Query().Get("first_name")
+		lasttName := r.URL.Query().Get("last_name")
+
+		teacherList := make([]Teacher, 0, len(teachers))
+		for _, teacher := range teachers {
+			if (firstName == "" || teacher.FirstName == firstName) && (lasttName == "" || teacher.LastName == lasttName) {
+				teacherList = append(teacherList, teacher)
+			}
+		}
+
+		response := struct {
+			Status string    `json:"status"`
+			Count  int       `json:"count"`
+			Data   []Teacher `json:"data"`
+		}{
+			Status: "success",
+			Count:  len(teacherList),
+			Data:   teacherList,
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		err := json.NewEncoder(w).Encode(response)
+		if err != nil {
+			log.Fatalln("Error encoding data:", err)
+		}
+		return
+	}
+
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		fmt.Println("Error converting id to int", err)
+		return
+	}
+
+	teacher, exists := teachers[id]
+	if !exists {
+		http.Error(w, fmt.Sprintf("Teacher with id %d not found", id), http.StatusNotFound)
+		return
+	}
+
+	err = json.NewEncoder(w).Encode(teacher)
+	if err != nil {
+		log.Fatalln("Error encoding data:", err)
+	}
 }
 
 func rootHandler(w http.ResponseWriter, r *http.Request) {
@@ -49,10 +140,7 @@ func teachersHandler(w http.ResponseWriter, r *http.Request) {
 	method := r.Method
 	switch method {
 	case http.MethodGet:
-		_, err := w.Write([]byte("Hello from GET teachers route"))
-		if err != nil {
-			log.Fatalln("Error writing to response", err)
-		}
+		getTeachersHandler(w, r)
 
 	case http.MethodPost:
 		_, err := w.Write([]byte("Hello from POST teachers route"))
@@ -153,16 +241,17 @@ func main() {
 		MinVersion: tls.VersionTLS12,
 	}
 
-	rl := mw.NewRateLimiter(5, time.Minute)
+	// rl := mw.NewRateLimiter(5, time.Minute)
+	//
+	// hppOptions := mw.HPPOptions{
+	// 	CheckQuery:                  true,
+	// 	CheckBody:                   true,
+	// 	CheckBodyOnlyForContentType: "application/x-www-form-urlencoded",
+	// 	Whitelist:                   []string{"name", "age", "class", "sortBy", "sortOrder"},
+	// }
 
-	hppOptions := mw.HPPOptions{
-		CheckQuery:                  true,
-		CheckBody:                   true,
-		CheckBodyOnlyForContentType: "application/x-www-form-urlencoded",
-		Whitelist:                   []string{"name", "age", "class", "sortBy", "sortOrder"},
-	}
-
-	secureMux := mw.Cors(rl.Middleware(mw.ResponseTime(mw.SecurityHeaders(mw.Compression(mw.Hpp(hppOptions)(mux))))))
+	// secureMux := applyMiddlewares(mux, mw.Hpp(hppOptions), mw.Compression, mw.SecurityHeaders, mw.ResponseTime, rl.Middleware, mw.Cors)
+	secureMux := mw.SecurityHeaders(mux)
 
 	server := &http.Server{
 		Addr:      port,
@@ -175,4 +264,14 @@ func main() {
 	if err != nil {
 		log.Fatalln("Error starting server", err)
 	}
+}
+
+type Middleware func(http.Handler) http.Handler
+
+func ApplyMiddlewares(handler http.Handler, middlewares ...Middleware) http.Handler {
+	for _, middleware := range middlewares {
+		handler = middleware(handler)
+	}
+
+	return handler
 }
