@@ -8,22 +8,23 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	mw "schoolapi/internal/api/middlewares"
 )
 
 type Teacher struct {
-	ID        int
-	FirstName string
-	LastName  string
-	Class     string
-	Subject   string
+	ID        int    `json:"id,omitempty"`
+	FirstName string `json:"first_name,omitempty"`
+	LastName  string `json:"last_name,omitempty"`
+	Class     string `json:"class,omitempty"`
+	Subject   string `json:"subject,omitempty"`
 }
 
 var (
 	teachers = make(map[int]Teacher)
-	// mutex    = &sync.Mutex{}
-	nextID = 1
+	mutex    = &sync.Mutex{}
+	nextID   = 1
 )
 
 func init() {
@@ -54,6 +55,8 @@ func init() {
 		Class:     "5D",
 		Subject:   "Grammar",
 	}
+
+	nextID++
 }
 
 func getTeachersHandler(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +110,44 @@ func getTeachersHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func addTeacherHandler(w http.ResponseWriter, r *http.Request) {
+	mutex.Lock()
+	defer mutex.Unlock()
+
+	var newTeachers []Teacher
+	err := json.NewDecoder(r.Body).Decode(&newTeachers)
+	if err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	addedTeachers := make([]Teacher, len(newTeachers))
+	for i, newTeacher := range newTeachers {
+		newTeacher.ID = nextID
+		teachers[nextID] = newTeacher
+		addedTeachers[i] = newTeacher
+		nextID++
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	response := struct {
+		Status string    `json:"status"`
+		Count  int       `json:"count"`
+		Data   []Teacher `json:"data"`
+	}{
+		Status: "success",
+		Count:  len(addedTeachers),
+		Data:   addedTeachers,
+	}
+
+	err = json.NewEncoder(w).Encode(response)
+	if err != nil {
+		log.Fatalln("Error encoding data:", err)
+	}
+}
+
 func rootHandler(w http.ResponseWriter, r *http.Request) {
 	method := r.Method
 	switch method {
@@ -143,10 +184,7 @@ func teachersHandler(w http.ResponseWriter, r *http.Request) {
 		getTeachersHandler(w, r)
 
 	case http.MethodPost:
-		_, err := w.Write([]byte("Hello from POST teachers route"))
-		if err != nil {
-			log.Fatalln("Error writing to response", err)
-		}
+		addTeacherHandler(w, r)
 
 	case http.MethodPut:
 		_, err := w.Write([]byte("Hello from PUT teachers route"))
