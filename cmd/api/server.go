@@ -5,17 +5,31 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 
 	mw "schoolapi/internal/api/middlewares"
 	"schoolapi/internal/api/router"
+	"schoolapi/internal/repository/sqlconnect"
+
+	"github.com/joho/godotenv"
 )
 
 func main() {
-	port := ":3000"
+
+	err := godotenv.Load()
+	if err != nil {
+		log.Fatalln("Error loading env file:", err)
+	}
+
+	_, err = sqlconnect.ConnectDB()
+	if err != nil {
+		log.Fatalln("Error connecting to db", err)
+	}
+
+	port := os.Getenv("API_PORT")
 
 	cert := "cert.pem"
 	key := "key.pem"
-
 
 	tlsConfig := &tls.Config{
 		MinVersion: tls.VersionTLS12,
@@ -41,7 +55,7 @@ func main() {
 	}
 
 	fmt.Println("Server is running on port", port)
-	err := server.ListenAndServeTLS(cert, key)
+	err = server.ListenAndServeTLS(cert, key)
 	if err != nil {
 		log.Fatalln("Error starting server", err)
 	}

@@ -1,14 +1,17 @@
 package handlers
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
-	"schoolapi/internal/models"
 	"strconv"
 	"strings"
 	"sync"
+
+	"schoolapi/internal/models"
+	"schoolapi/internal/repository/sqlconnect"
 )
 
 var (
@@ -73,6 +76,18 @@ func TeachersHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func getTeachersHandler(w http.ResponseWriter, r *http.Request) {
+	db, err := sqlconnect.ConnectDB()
+	if err != nil {
+		http.Error(w, "Error connecting to db", http.StatusInternalServerError)
+		return
+	}
+
+	defer func() {
+		if err := db.Close(); err != nil {
+			log.Println("Error closing db:", err)
+		}
+	}()
+
 	path := strings.TrimPrefix(r.URL.Path, "/teachers/")
 	idStr := strings.TrimSuffix(path, "/")
 
@@ -88,8 +103,8 @@ func getTeachersHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		response := struct {
-			Status string    `json:"status"`
-			Count  int       `json:"count"`
+			Status string           `json:"status"`
+			Count  int              `json:"count"`
 			Data   []models.Teacher `json:"data"`
 		}{
 			Status: "success",
@@ -111,12 +126,19 @@ func getTeachersHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	teacher, exists := teachers[id]
-	if !exists {
-		http.Error(w, fmt.Sprintf("Teacher with id %d not found", id), http.StatusNotFound)
+	var teacher models.Teacher
+	err = db.QueryRow("SELECT id, first_name, last_name, email, class, subject FROM teachers WHERE id = ?", id).Scan(&teacher.ID, &teacher.FirstName,
+		&teacher.LastName, &teacher.Email, &teacher.Class, &teacher.Subject)
+	if  err == sql.ErrNoRows {
+		http.Error(w, "Teacher not found", http.StatusNotFound)
+		return
+	} else if err != nil {
+		fmt.Println(err)
+		http.Error(w, "Database query error", http.StatusInternalServerError)
 		return
 	}
 
+	w.Header().Set("Content-Type", "application/json")
 	err = json.NewEncoder(w).Encode(teacher)
 	if err != nil {
 		log.Fatalln("Error encoding data:", err)
@@ -124,30 +146,62 @@ func getTeachersHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func addTeacherHandler(w http.ResponseWriter, r *http.Request) {
-	mutex.Lock()
-	defer mutex.Unlock()
+	db, err := sqlconnect.ConnectDB()
+	if err != nil {
+		http.Error(w, "Error connecting to db", http.StatusInternalServerError)
+		return
+	}
+
+	defer func() {
+		if err := db.Close(); err != nil {
+			log.Println("Error closing db:", err)
+		}
+	}()
 
 	var newTeachers []models.Teacher
-	err := json.NewDecoder(r.Body).Decode(&newTeachers)
+	err = json.NewDecoder(r.Body).Decode(&newTeachers)
 	if err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
+	stmt, err := db.Prepare("INSERT INTO teachers (first_name, last_name, email, class, subject) VALUES (?,?,?,?,?)")
+	if err != nil {
+		http.Error(w, "Error preparing query", http.StatusInternalServerError)
+		return
+	}
+
+	defer func() {
+		if err := stmt.Close(); err != nil {
+			log.Println("Error closing stmt:", err)
+		}
+	}()
+
 	addedTeachers := make([]models.Teacher, len(newTeachers))
+
 	for i, newTeacher := range newTeachers {
-		newTeacher.ID = nextID
-		teachers[nextID] = newTeacher
+		res, err := stmt.Exec(newTeacher.FirstName, newTeacher.LastName, newTeacher.Email, newTeacher.Class, newTeacher.Subject)
+		if err != nil {
+			http.Error(w, "Error inserting data in db", http.StatusInternalServerError)
+			return
+		}
+
+		lastID, err := res.LastInsertId()
+		if err != nil {
+			http.Error(w, "Error getting last insert id", http.StatusInternalServerError)
+			return
+		}
+
+		newTeacher.ID = int(lastID)
 		addedTeachers[i] = newTeacher
-		nextID++
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 
 	response := struct {
-		Status string    `json:"status"`
-		Count  int       `json:"count"`
+		Status string           `json:"status"`
+		Count  int              `json:"count"`
 		Data   []models.Teacher `json:"data"`
 	}{
 		Status: "success",
